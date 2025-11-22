@@ -1,4 +1,3 @@
-cat > static/index.html << 'EOF'
 <!DOCTYPE html>
 <html>
 <head>
@@ -50,12 +49,11 @@ cat > static/index.html << 'EOF'
 
     #main {
       display: grid;
-      grid-template-columns: 2fr 1.4fr;
+      grid-template-columns: 2.2fr 0.8fr; /* wider table, slimmer cameras */
       gap: 1.5rem;
-      align-items: stretch;
+      align-items: flex-start;
     }
 
-    /* Round table */
     #tableWrapper {
       background: #111318;
       border-radius: 12px;
@@ -83,7 +81,7 @@ cat > static/index.html << 'EOF'
     #table {
       position: relative;
       width: 100%;
-      padding-top: 100%; /* square */
+      padding-top: 100%;
       background: radial-gradient(circle at center, #202430 0%, #111318 70%);
       border-radius: 50%;
       overflow: visible;
@@ -102,7 +100,7 @@ cat > static/index.html << 'EOF'
 
     .player-seat {
       position: absolute;
-      width: 160px;
+      width: 170px;
       max-width: 40%;
       background: #15171f;
       border-radius: 8px;
@@ -111,6 +109,7 @@ cat > static/index.html << 'EOF'
       transform: translate(-50%, -50%);
       box-shadow: 0 2px 6px rgba(0,0,0,0.5);
       transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+      font-size: 0.8rem;
     }
 
     .player-seat.me {
@@ -149,6 +148,7 @@ cat > static/index.html << 'EOF'
       display: flex;
       justify-content: center;
       gap: 0.5rem;
+      margin-bottom: 0.3rem;
     }
 
     .life-controls button {
@@ -157,16 +157,63 @@ cat > static/index.html << 'EOF'
       border-radius: 999px;
     }
 
-    /* Cameras */
+    .tokens {
+      border-top: 1px solid #2d3748;
+      margin-top: 0.3rem;
+      padding-top: 0.3rem;
+    }
+
+    .tokens-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 0.25rem;
+    }
+
+    .tokens-header span {
+      font-size: 0.8rem;
+      color: #cbd5f5;
+    }
+
+    .tokens-header button {
+      font-size: 0.7rem;
+      padding: 0.1rem 0.4rem;
+      border-radius: 999px;
+      background: #3182ce;
+    }
+
+    .token-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 0.2rem;
+    }
+
+    .token-row span {
+      font-size: 0.8rem;
+    }
+
+    .token-controls {
+      display: flex;
+      gap: 0.2rem;
+    }
+
+    .token-controls button {
+      font-size: 0.7rem;
+      padding: 0.1rem 0.3rem;
+      border-radius: 999px;
+    }
+
     #cameraPanel {
       background: #111318;
       border-radius: 12px;
-      padding: 1rem;
+      padding: 0.75rem;
       border: 1px solid #2d3748;
       display: flex;
       flex-direction: column;
-      gap: 0.75rem;
-      max-height: 80vh;
+      gap: 0.5rem;
+      max-height: 70vh;
+      max-width: 320px;        /* keep the whole camera column tight */
       overflow: auto;
     }
 
@@ -179,9 +226,9 @@ cat > static/index.html << 'EOF'
     .remote-video-container {
       background: #15171f;
       border-radius: 8px;
-      padding: 0.5rem;
+      padding: 0.4rem;
       border: 1px solid #2d3748;
-      margin-bottom: 0.5rem;
+      margin-bottom: 0.4rem;
       transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
     }
 
@@ -194,7 +241,9 @@ cat > static/index.html << 'EOF'
 
     video {
       width: 100%;
-      max-height: 130px;   /* default small cams */
+      aspect-ratio: 16 / 9;
+      height: auto;
+      object-fit: cover;   /* crop instead of letterbox */
       background: black;
       border-radius: 6px;
     }
@@ -206,7 +255,8 @@ cat > static/index.html << 'EOF'
     }
 
     .activeCam video {
-      max-height: 230px;   /* bigger for active turn player */
+      max-height: none;
+      aspect-ratio: 16 / 9;
     }
   </style>
 </head>
@@ -229,12 +279,9 @@ cat > static/index.html << 'EOF'
   <div id="status">Not connected</div>
 
   <div id="main">
-    <!-- Left: circular life layout -->
     <div id="tableWrapper">
       <div id="tableHeader">
-        <div>
-          <div id="centerRoomLabel"></div>
-        </div>
+        <div><div id="centerRoomLabel"></div></div>
         <div id="tableButtons">
           <button id="startHighBtn" class="secondary" style="display:none;">Roll (High Wins)</button>
           <button id="startLowBtn" class="secondary" style="display:none;">Roll (Low Wins)</button>
@@ -250,7 +297,6 @@ cat > static/index.html << 'EOF'
       </div>
     </div>
 
-    <!-- Right: cameras -->
     <div id="cameraPanel">
       <h2>Table Cameras</h2>
       <div id="localVideoContainer" data-player-id="">
@@ -262,8 +308,7 @@ cat > static/index.html << 'EOF'
   </div>
 
   <script>
-    // Use same origin in dev & production
-    const backend = "";
+    const backend = ""; // same-origin
 
     let roomId = null;
     let playerId = null;
@@ -273,27 +318,36 @@ cat > static/index.html << 'EOF'
     let turnPlayerId = null;
     let startRoll = null;
 
-    // WebRTC
     let localStream = null;
     const peerConnections = {};
     const remoteStreams = {};
     const rtcConfig = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
 
     async function startLocalCamera() {
+      console.log("startLocalCamera() called");
+      const statusEl = document.getElementById("status");
+
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        console.error("getUserMedia not supported");
+        statusEl.textContent = "Camera not supported on this browser/origin.";
+        return;
+      }
+
       try {
+        statusEl.textContent = "Requesting camera access...";
         localStream = await navigator.mediaDevices.getUserMedia({
           video: { width: { ideal: 1280 }, height: { ideal: 720 } },
           audio: false,
         });
+        console.log("Got localStream:", localStream);
         document.getElementById("localVideo").srcObject = localStream;
+        statusEl.textContent = "Camera started.";
       } catch (err) {
         console.error("Camera error:", err);
-        document.getElementById("status").textContent =
-          "Could not start camera: " + err.message;
+        statusEl.textContent = "Could not start camera: " + err.name + " – " + err.message;
       }
     }
 
-    // ---- REST: room + join ----
     document.getElementById("createRoomBtn").onclick = async () => {
       const res = await fetch(`/rooms`, { method: "POST" });
       const data = await res.json();
@@ -305,6 +359,7 @@ cat > static/index.html << 'EOF'
     };
 
     document.getElementById("joinRoomBtn").onclick = async () => {
+      console.log("Join button clicked");
       const rid = document.getElementById("roomIdInput").value.trim();
       const name = document.getElementById("playerNameInput").value.trim();
       if (!rid || !name) {
@@ -324,11 +379,11 @@ cat > static/index.html << 'EOF'
       playerId = data.playerId;
       players = data.players;
 
-      // tag local camera with our playerId
       document
         .getElementById("localVideoContainer")
         .setAttribute("data-player-id", playerId);
 
+      console.log("Joined room, playerId:", playerId);
       renderPlayers();
       await startLocalCamera();
       connectWS();
@@ -349,13 +404,13 @@ cat > static/index.html << 'EOF'
       ws.send(JSON.stringify({ event: "start_roll", mode: "low" }));
     };
 
-    // ---- WebSocket connection ----
     function connectWS() {
       const wsProtocol = location.protocol === "https:" ? "wss:" : "ws:";
       const wsBase = `${wsProtocol}//${location.host}`;
       ws = new WebSocket(`${wsBase}/ws/${roomId}`);
 
       ws.onopen = () => {
+        console.log("WS open");
         document.getElementById("status").textContent =
           "Connected to room " + roomId;
         ws.send(JSON.stringify({ event: "register", playerId }));
@@ -394,6 +449,7 @@ cat > static/index.html << 'EOF'
       };
 
       ws.onclose = () => {
+        console.log("WS closed");
         document.getElementById("status").textContent = "WebSocket closed.";
       };
     }
@@ -415,11 +471,7 @@ cat > static/index.html << 'EOF'
         return;
       }
       const p = players.find((x) => x.id === turnPlayerId);
-      if (p) {
-        centerTurnInfo.textContent = "Turn: " + p.name;
-      } else {
-        centerTurnInfo.textContent = "";
-      }
+      centerTurnInfo.textContent = p ? "Turn: " + p.name : "";
     }
 
     function updateRollInfo() {
@@ -448,10 +500,8 @@ cat > static/index.html << 'EOF'
       }
     }
 
-    // ---- Life in a circle ----
     function renderPlayers() {
       const table = document.getElementById("table");
-      // Remove old seats
       const oldSeats = table.querySelectorAll(".player-seat");
       oldSeats.forEach((n) => n.remove());
 
@@ -493,10 +543,102 @@ cat > static/index.html << 'EOF'
         controls.appendChild(minus);
         controls.appendChild(plus);
 
+        const tokensEl = document.createElement("div");
+        tokensEl.className = "tokens";
+
+        const tokensHeader = document.createElement("div");
+        tokensHeader.className = "tokens-header";
+
+        const tokensLabel = document.createElement("span");
+        tokensLabel.textContent = "Tokens";
+
+        const addTokenBtn = document.createElement("button");
+        addTokenBtn.textContent = "+ Token";
+        addTokenBtn.onclick = () => {
+          const name = prompt(`Add token for ${p.name}:`, "Soldier");
+          if (!name) return;
+          if (!ws || ws.readyState !== WebSocket.OPEN) return;
+          ws.send(
+            JSON.stringify({
+              event: "add_token",
+              playerId: p.id,
+              name: name.trim(),
+            })
+          );
+        };
+
+        tokensHeader.appendChild(tokensLabel);
+        tokensHeader.appendChild(addTokenBtn);
+        tokensEl.appendChild(tokensHeader);
+
+        const tokenList = document.createElement("div");
+        (p.tokens || []).forEach((t) => {
+          const row = document.createElement("div");
+          row.className = "token-row";
+
+          const label = document.createElement("span");
+          label.textContent = `${t.name}: ${t.count}`;
+          row.appendChild(label);
+
+          const tControls = document.createElement("div");
+          tControls.className = "token-controls";
+
+          const tMinus = document.createElement("button");
+          tMinus.textContent = "-";
+          tMinus.onclick = () => {
+            if (!ws || ws.readyState !== WebSocket.OPEN) return;
+            ws.send(
+              JSON.stringify({
+                event: "update_token",
+                playerId: p.id,
+                tokenId: t.id,
+                delta: -1,
+              })
+            );
+          };
+
+          const tPlus = document.createElement("button");
+          tPlus.textContent = "+";
+          tPlus.onclick = () => {
+            if (!ws || ws.readyState !== WebSocket.OPEN) return;
+            ws.send(
+              JSON.stringify({
+                event: "update_token",
+                playerId: p.id,
+                tokenId: t.id,
+                delta: +1,
+              })
+            );
+          };
+
+          const tDel = document.createElement("button");
+          tDel.textContent = "x";
+          tDel.onclick = () => {
+            if (!ws || ws.readyState !== WebSocket.OPEN) return;
+            if (!confirm(`Remove token "${t.name}"?`)) return;
+            ws.send(
+              JSON.stringify({
+                event: "remove_token",
+                playerId: p.id,
+                tokenId: t.id,
+              })
+            );
+          };
+
+          tControls.appendChild(tMinus);
+          tControls.appendChild(tPlus);
+          tControls.appendChild(tDel);
+          row.appendChild(tControls);
+          tokenList.appendChild(row);
+        });
+
+        tokensEl.appendChild(tokenList);
+
         seat.appendChild(nameEl);
         seat.appendChild(lifeEl);
         seat.appendChild(rollEl);
         seat.appendChild(controls);
+        seat.appendChild(tokensEl);
 
         table.appendChild(seat);
       });
@@ -535,7 +677,6 @@ cat > static/index.html << 'EOF'
       });
     }
 
-    // ---- WebRTC helpers ----
     function setupMissingPeerConnections() {
       if (!localStream) return;
       players.forEach((p) => {
@@ -570,7 +711,6 @@ cat > static/index.html << 'EOF'
         }
       };
 
-      // simple tie-break to decide who offers
       if (playerId < remoteId) {
         makeOffer(remoteId);
       }
@@ -590,27 +730,27 @@ cat > static/index.html << 'EOF'
     }
 
     async function handleOffer(msg) {
-    const from = msg.from;
-    if (!peerConnections[from]) createPeerConnection(from);
-    const pc = peerConnections[from];
+      const from = msg.from;
+      if (!peerConnections[from]) createPeerConnection(from);
+      const pc = peerConnections[from];
 
-    await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
-    const answer = await pc.createAnswer();
-    await pc.setLocalDescription(answer);
+      await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
 
-    ws.send(
-    JSON.stringify({
-        event: "webrtc_answer",
-        to: from,
-        sdp: answer,
-    })
-    );
+      ws.send(
+        JSON.stringify({
+          event: "webrtc_answer",
+          to: from,
+          sdp: answer,
+        })
+      );
     }
 
     async function handleAnswer(msg) {
-    const pc = peerConnections[msg.from];
-    if (!pc) return;
-    await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
+      const pc = peerConnections[msg.from];
+      if (!pc) return;
+      await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
     }
 
     async function handleICE(msg) {
@@ -670,12 +810,9 @@ cat > static/index.html << 'EOF'
         const target = document.querySelector(
           `.remote-video-container[data-player-id="${turnPlayerId}"]`
         );
-        if (target) {
-          target.classList.add("activeCam");
-        }
+        if (target) target.classList.add("activeCam");
       }
     }
   </script>
 </body>
 </html>
-EOF
