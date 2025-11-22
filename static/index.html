@@ -1,0 +1,681 @@
+cat > static/index.html << 'EOF'
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+  <title>Commander Online – Round Table</title>
+  <style>
+    body {
+      font-family: system-ui, sans-serif;
+      background: #0b0c10;
+      color: #e5e5e5;
+      margin: 0;
+      padding: 1.5rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1.5rem;
+    }
+
+    h1 { margin-bottom: 0.5rem; }
+
+    #top {
+      display: flex;
+      gap: 1rem;
+      flex-wrap: wrap;
+      align-items: flex-end;
+    }
+
+    label { font-size: 0.85rem; color: #aaa; display: block; }
+    input {
+      padding: 0.4rem 0.6rem;
+      background: #15171f;
+      color: #fff;
+      border: 1px solid #444;
+      border-radius: 6px;
+    }
+    button {
+      padding: 0.4rem 0.7rem;
+      background: #2b6cb0;
+      color: #fff;
+      border-radius: 6px;
+      border: none;
+      cursor: pointer;
+    }
+    button.secondary { background: #4a5568; }
+
+    #status {
+      font-size: 0.9rem;
+      color: #ccc;
+    }
+
+    #main {
+      display: grid;
+      grid-template-columns: 2fr 1.4fr;
+      gap: 1.5rem;
+      align-items: stretch;
+    }
+
+    /* Round table */
+    #tableWrapper {
+      background: #111318;
+      border-radius: 12px;
+      padding: 1rem;
+      border: 1px solid #2d3748;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+
+    #tableHeader {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+    }
+
+    #tableButtons {
+      display: flex;
+      gap: 0.4rem;
+      flex-wrap: wrap;
+    }
+
+    #table {
+      position: relative;
+      width: 100%;
+      padding-top: 100%; /* square */
+      background: radial-gradient(circle at center, #202430 0%, #111318 70%);
+      border-radius: 50%;
+      overflow: visible;
+    }
+
+    #tableCenter {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      text-align: center;
+      font-size: 0.85rem;
+      color: #cbd5f5;
+      opacity: 0.9;
+    }
+
+    .player-seat {
+      position: absolute;
+      width: 160px;
+      max-width: 40%;
+      background: #15171f;
+      border-radius: 8px;
+      border: 1px solid #2d3748;
+      padding: 0.5rem;
+      transform: translate(-50%, -50%);
+      box-shadow: 0 2px 6px rgba(0,0,0,0.5);
+      transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+    }
+
+    .player-seat.me {
+      border-color: #38b2ac;
+    }
+
+    .player-seat.active-turn {
+      border-color: #f6e05e;
+      box-shadow: 0 0 0 2px rgba(246, 224, 94, 0.9);
+      transform: translate(-50%, -50%) scale(1.05);
+    }
+
+    .player-name {
+      font-size: 0.9rem;
+      font-weight: 600;
+      text-align: center;
+      margin-bottom: 0.1rem;
+    }
+
+    .life {
+      font-size: 1.6rem;
+      font-weight: 700;
+      text-align: center;
+      margin-bottom: 0.1rem;
+    }
+
+    .roll {
+      font-size: 0.8rem;
+      text-align: center;
+      color: #cbd5f5;
+      opacity: 0.85;
+      margin-bottom: 0.1rem;
+    }
+
+    .life-controls {
+      display: flex;
+      justify-content: center;
+      gap: 0.5rem;
+    }
+
+    .life-controls button {
+      padding: 0.2rem 0.6rem;
+      font-size: 1.1rem;
+      border-radius: 999px;
+    }
+
+    /* Cameras */
+    #cameraPanel {
+      background: #111318;
+      border-radius: 12px;
+      padding: 1rem;
+      border: 1px solid #2d3748;
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+      max-height: 80vh;
+      overflow: auto;
+    }
+
+    #cameraPanel h2 {
+      margin: 0 0 0.5rem 0;
+      font-size: 1rem;
+    }
+
+    #localVideoContainer,
+    .remote-video-container {
+      background: #15171f;
+      border-radius: 8px;
+      padding: 0.5rem;
+      border: 1px solid #2d3748;
+      margin-bottom: 0.5rem;
+      transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+    }
+
+    #localVideoContainer h3,
+    .remote-video-container h3 {
+      margin: 0 0 0.25rem 0;
+      font-size: 0.9rem;
+      color: #e2e8f0;
+    }
+
+    video {
+      width: 100%;
+      max-height: 130px;   /* default small cams */
+      background: black;
+      border-radius: 6px;
+    }
+
+    .activeCam {
+      border-color: #f6e05e;
+      box-shadow: 0 0 0 2px rgba(246,224,94,0.9);
+      transform: scale(1.03);
+    }
+
+    .activeCam video {
+      max-height: 230px;   /* bigger for active turn player */
+    }
+  </style>
+</head>
+<body>
+  <h1>Commander Online – Round Table</h1>
+
+  <div id="top">
+    <div>
+      <label>Room ID</label>
+      <input id="roomIdInput" type="text" />
+    </div>
+    <div>
+      <label>Your Name</label>
+      <input id="playerNameInput" type="text" />
+    </div>
+    <button id="createRoomBtn">Create Room</button>
+    <button id="joinRoomBtn">Join Room</button>
+  </div>
+
+  <div id="status">Not connected</div>
+
+  <div id="main">
+    <!-- Left: circular life layout -->
+    <div id="tableWrapper">
+      <div id="tableHeader">
+        <div>
+          <div id="centerRoomLabel"></div>
+        </div>
+        <div id="tableButtons">
+          <button id="startHighBtn" class="secondary" style="display:none;">Roll (High Wins)</button>
+          <button id="startLowBtn" class="secondary" style="display:none;">Roll (Low Wins)</button>
+          <button id="nextTurnBtn" class="secondary">Next Turn ▶</button>
+        </div>
+      </div>
+      <div id="table">
+        <div id="tableCenter">
+          <div>Commander Table</div>
+          <div id="centerTurnInfo"></div>
+          <div id="centerRollInfo"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right: cameras -->
+    <div id="cameraPanel">
+      <h2>Table Cameras</h2>
+      <div id="localVideoContainer" data-player-id="">
+        <h3>Your Camera</h3>
+        <video id="localVideo" autoplay muted playsinline></video>
+      </div>
+      <div id="remoteVideos"></div>
+    </div>
+  </div>
+
+  <script>
+    // Use same origin in dev & production
+    const backend = "";
+
+    let roomId = null;
+    let playerId = null;
+    let ws = null;
+    let players = [];
+    let hostPlayerId = null;
+    let turnPlayerId = null;
+    let startRoll = null;
+
+    // WebRTC
+    let localStream = null;
+    const peerConnections = {};
+    const remoteStreams = {};
+    const rtcConfig = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
+
+    async function startLocalCamera() {
+      try {
+        localStream = await navigator.mediaDevices.getUserMedia({
+          video: { width: { ideal: 1280 }, height: { ideal: 720 } },
+          audio: false,
+        });
+        document.getElementById("localVideo").srcObject = localStream;
+      } catch (err) {
+        console.error("Camera error:", err);
+        document.getElementById("status").textContent =
+          "Could not start camera: " + err.message;
+      }
+    }
+
+    // ---- REST: room + join ----
+    document.getElementById("createRoomBtn").onclick = async () => {
+      const res = await fetch(`/rooms`, { method: "POST" });
+      const data = await res.json();
+      roomId = data.roomId;
+      document.getElementById("roomIdInput").value = roomId;
+      document.getElementById("status").textContent =
+        "Room created: " + roomId + ". Share this code.";
+      document.getElementById("centerRoomLabel").textContent = "Room: " + roomId;
+    };
+
+    document.getElementById("joinRoomBtn").onclick = async () => {
+      const rid = document.getElementById("roomIdInput").value.trim();
+      const name = document.getElementById("playerNameInput").value.trim();
+      if (!rid || !name) {
+        document.getElementById("status").textContent =
+          "Room ID and Name required.";
+        return;
+      }
+      roomId = rid;
+      document.getElementById("centerRoomLabel").textContent = "Room: " + roomId;
+
+      const res = await fetch(`/rooms/${roomId}/join`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ playerName: name }),
+      });
+      const data = await res.json();
+      playerId = data.playerId;
+      players = data.players;
+
+      // tag local camera with our playerId
+      document
+        .getElementById("localVideoContainer")
+        .setAttribute("data-player-id", playerId);
+
+      renderPlayers();
+      await startLocalCamera();
+      connectWS();
+    };
+
+    document.getElementById("nextTurnBtn").onclick = () => {
+      if (!ws || ws.readyState !== WebSocket.OPEN) return;
+      ws.send(JSON.stringify({ event: "next_turn" }));
+    };
+
+    document.getElementById("startHighBtn").onclick = () => {
+      if (!ws || ws.readyState !== WebSocket.OPEN) return;
+      ws.send(JSON.stringify({ event: "start_roll", mode: "high" }));
+    };
+
+    document.getElementById("startLowBtn").onclick = () => {
+      if (!ws || ws.readyState !== WebSocket.OPEN) return;
+      ws.send(JSON.stringify({ event: "start_roll", mode: "low" }));
+    };
+
+    // ---- WebSocket connection ----
+    function connectWS() {
+      const wsProtocol = location.protocol === "https:" ? "wss:" : "ws:";
+      const wsBase = `${wsProtocol}//${location.host}`;
+      ws = new WebSocket(`${wsBase}/ws/${roomId}`);
+
+      ws.onopen = () => {
+        document.getElementById("status").textContent =
+          "Connected to room " + roomId;
+        ws.send(JSON.stringify({ event: "register", playerId }));
+        ws.send(JSON.stringify({ event: "sync_request" }));
+      };
+
+      ws.onmessage = (event) => {
+        const msg = JSON.parse(event.data);
+        const e = msg.event;
+
+        if (e === "state_update") {
+          players = msg.players || [];
+          turnPlayerId = msg.turnPlayerId || null;
+          hostPlayerId = msg.hostPlayerId || null;
+          startRoll = msg.startRoll || null;
+
+          renderPlayers();
+          updateTurnInfo();
+          updateRollInfo();
+          updateHostControls();
+          setupMissingPeerConnections();
+          updateCameraHighlight();
+        } else if (e === "webrtc_offer") {
+          handleOffer(msg);
+        } else if (e === "webrtc_answer") {
+          handleAnswer(msg);
+        } else if (e === "webrtc_ice") {
+          handleICE(msg);
+        }
+      };
+
+      ws.onerror = (err) => {
+        console.error("WS error:", err);
+        document.getElementById("status").textContent =
+          "WebSocket error. See console.";
+      };
+
+      ws.onclose = () => {
+        document.getElementById("status").textContent = "WebSocket closed.";
+      };
+    }
+
+    function updateHostControls() {
+      const isHost = hostPlayerId && playerId && hostPlayerId === playerId;
+      document.getElementById("startHighBtn").style.display = isHost
+        ? "inline-block"
+        : "none";
+      document.getElementById("startLowBtn").style.display = isHost
+        ? "inline-block"
+        : "none";
+    }
+
+    function updateTurnInfo() {
+      const centerTurnInfo = document.getElementById("centerTurnInfo");
+      if (!turnPlayerId) {
+        centerTurnInfo.textContent = "No active turn yet";
+        return;
+      }
+      const p = players.find((x) => x.id === turnPlayerId);
+      if (p) {
+        centerTurnInfo.textContent = "Turn: " + p.name;
+      } else {
+        centerTurnInfo.textContent = "";
+      }
+    }
+
+    function updateRollInfo() {
+      const el = document.getElementById("centerRollInfo");
+      if (!startRoll || !startRoll.results) {
+        el.textContent = "No start roll yet";
+        return;
+      }
+      const mode = startRoll.mode === "low" ? "Low wins" : "High wins";
+      const winnerId = startRoll.winnerId;
+      let winnerName = "";
+      let winnerRoll = null;
+
+      if (winnerId) {
+        const p = players.find((x) => x.id === winnerId);
+        winnerName = p ? p.name : winnerId;
+        if (startRoll.results[winnerId] != null) {
+          winnerRoll = startRoll.results[winnerId];
+        }
+      }
+
+      if (winnerName && winnerRoll != null) {
+        el.textContent = `Start roll (${mode}) – ${winnerName} wins with ${winnerRoll}`;
+      } else {
+        el.textContent = `Start roll (${mode})`;
+      }
+    }
+
+    // ---- Life in a circle ----
+    function renderPlayers() {
+      const table = document.getElementById("table");
+      // Remove old seats
+      const oldSeats = table.querySelectorAll(".player-seat");
+      oldSeats.forEach((n) => n.remove());
+
+      players.forEach((p) => {
+        const seat = document.createElement("div");
+        seat.className = "player-seat";
+        if (p.id === playerId) seat.classList.add("me");
+        if (turnPlayerId && p.id === turnPlayerId) {
+          seat.classList.add("active-turn");
+        }
+
+        const nameEl = document.createElement("div");
+        nameEl.className = "player-name";
+        nameEl.textContent = p.name;
+
+        const lifeEl = document.createElement("div");
+        lifeEl.className = "life";
+        lifeEl.textContent = p.life;
+
+        const rollEl = document.createElement("div");
+        rollEl.className = "roll";
+        if (startRoll && startRoll.results && startRoll.results[p.id] != null) {
+          rollEl.textContent = "Roll: " + startRoll.results[p.id];
+        } else {
+          rollEl.textContent = "";
+        }
+
+        const controls = document.createElement("div");
+        controls.className = "life-controls";
+
+        const minus = document.createElement("button");
+        minus.textContent = "-";
+        minus.onclick = () => updateLife(p.id, -1);
+
+        const plus = document.createElement("button");
+        plus.textContent = "+";
+        plus.onclick = () => updateLife(p.id, +1);
+
+        controls.appendChild(minus);
+        controls.appendChild(plus);
+
+        seat.appendChild(nameEl);
+        seat.appendChild(lifeEl);
+        seat.appendChild(rollEl);
+        seat.appendChild(controls);
+
+        table.appendChild(seat);
+      });
+
+      layoutSeats();
+    }
+
+    function updateLife(targetId, delta) {
+      if (!ws || ws.readyState !== WebSocket.OPEN) return;
+      ws.send(
+        JSON.stringify({
+          event: "update_life",
+          playerId: targetId,
+          delta: delta,
+        })
+      );
+    }
+
+    function layoutSeats() {
+      const table = document.getElementById("table");
+      const seats = table.querySelectorAll(".player-seat");
+      const n = seats.length;
+      if (n === 0) return;
+
+      const rect = table.getBoundingClientRect();
+      const cx = rect.width / 2;
+      const cy = rect.height / 2;
+      const radius = Math.min(cx, cy) - 80;
+
+      seats.forEach((seat, idx) => {
+        const angle = (2 * Math.PI * idx) / n - Math.PI / 2;
+        const x = cx + radius * Math.cos(angle);
+        const y = cy + radius * Math.sin(angle);
+        seat.style.left = x + "px";
+        seat.style.top = y + "px";
+      });
+    }
+
+    // ---- WebRTC helpers ----
+    function setupMissingPeerConnections() {
+      if (!localStream) return;
+      players.forEach((p) => {
+        if (p.id === playerId) return;
+        if (!peerConnections[p.id]) createPeerConnection(p.id);
+      });
+    }
+
+    function createPeerConnection(remoteId) {
+      const pc = new RTCPeerConnection(rtcConfig);
+      peerConnections[remoteId] = pc;
+
+      localStream.getTracks().forEach((t) => pc.addTrack(t, localStream));
+
+      pc.ontrack = (event) => {
+        const stream = event.streams[0];
+        if (!remoteStreams[remoteId]) {
+          remoteStreams[remoteId] = stream;
+          attachRemote(remoteId, stream);
+        }
+      };
+
+      pc.onicecandidate = (event) => {
+        if (event.candidate && ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(
+            JSON.stringify({
+              event: "webrtc_ice",
+              to: remoteId,
+              candidate: event.candidate,
+            })
+          );
+        }
+      };
+
+      // simple tie-break to decide who offers
+      if (playerId < remoteId) {
+        makeOffer(remoteId);
+      }
+    }
+
+    async function makeOffer(remoteId) {
+      const pc = peerConnections[remoteId];
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      ws.send(
+        JSON.stringify({
+          event: "webrtc_offer",
+          to: remoteId,
+          sdp: offer,
+        })
+      );
+    }
+
+    async function handleOffer(msg) {
+    const from = msg.from;
+    if (!peerConnections[from]) createPeerConnection(from);
+    const pc = peerConnections[from];
+
+    await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
+    const answer = await pc.createAnswer();
+    await pc.setLocalDescription(answer);
+
+    ws.send(
+    JSON.stringify({
+        event: "webrtc_answer",
+        to: from,
+        sdp: answer,
+    })
+    );
+    }
+
+    async function handleAnswer(msg) {
+    const pc = peerConnections[msg.from];
+    if (!pc) return;
+    await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
+    }
+
+    async function handleICE(msg) {
+      const pc = peerConnections[msg.from];
+      if (!pc) return;
+      try {
+        await pc.addIceCandidate(new RTCIceCandidate(msg.candidate));
+      } catch (err) {
+        console.error("ICE error:", err);
+      }
+    }
+
+    function attachRemote(id, stream) {
+      let container = document.querySelector(
+        `.remote-video-container[data-player-id="${id}"]`
+      );
+      if (!container) {
+        container = document.createElement("div");
+        container.className = "remote-video-container";
+        container.setAttribute("data-player-id", id);
+
+        const p = players.find((x) => x.id === id);
+        const title = document.createElement("h3");
+        title.textContent = p ? `${p.name}'s Camera` : `Player ${id}`;
+        container.appendChild(title);
+
+        const v = document.createElement("video");
+        v.autoplay = true;
+        v.playsInline = true;
+        container.appendChild(v);
+
+        document.getElementById("remoteVideos").appendChild(container);
+      }
+
+      const video = container.querySelector("video");
+      if (video.srcObject !== stream) {
+        video.srcObject = stream;
+      }
+
+      updateCameraHighlight();
+    }
+
+    function updateCameraHighlight() {
+      const localContainer = document.getElementById("localVideoContainer");
+      const remoteContainers = document.querySelectorAll(
+        ".remote-video-container"
+      );
+
+      localContainer.classList.remove("activeCam");
+      remoteContainers.forEach((c) => c.classList.remove("activeCam"));
+
+      if (!turnPlayerId) return;
+
+      if (turnPlayerId === playerId) {
+        localContainer.classList.add("activeCam");
+      } else {
+        const target = document.querySelector(
+          `.remote-video-container[data-player-id="${turnPlayerId}"]`
+        );
+        if (target) {
+          target.classList.add("activeCam");
+        }
+      }
+    }
+  </script>
+</body>
+</html>
+EOF
